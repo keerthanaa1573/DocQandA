@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>DocMind — Chat with your Documents</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0a0a0f;
+      --surface: #111118;
+      --surface2: #18181f;
+      --border: #2a2a3a;
+      --accent: #7c6aff;
+      --accent2: #ff6a9e;
+      --text: #e8e8f0;
+      --muted: #6b6b80;
+      --success: #4fffb0;
+      --font-head: 'Syne', sans-serif;
+      --font-mono: 'DM Mono', monospace;
+    }
+
+    html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--font-mono); overflow: hidden; }
+
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 60% 40% at 20% 10%, rgba(124,106,255,0.12) 0%, transparent 60%),
+        radial-gradient(ellipse 50% 35% at 80% 85%, rgba(255,106,158,0.08) 0%, transparent 60%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .app {
+      position: relative;
+      z-index: 1;
+      display: grid;
+      grid-template-columns: 300px 1fr;
+      grid-template-rows: 60px 1fr;
+      height: 100vh;
+    }
+
+    header {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: center;
+      padding: 0 24px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(10,10,15,0.8);
+      backdrop-filter: blur(12px);
+      gap: 12px;
+    }
+
+    .logo { font-family: var(--font-head); font-size: 20px; font-weight: 800; letter-spacing: -0.5px; background: linear-gradient(135deg, var(--accent), var(--accent2)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .logo-dot { color: var(--success); -webkit-text-fill-color: var(--success); }
+
+    .header-badge { margin-left: auto; font-size: 10px; padding: 3px 10px; border-radius: 20px; background: rgba(79,255,176,0.1); border: 1px solid rgba(79,255,176,0.25); color: var(--success); letter-spacing: 1px; text-transform: uppercase; }
+
+    .sidebar { background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 20px; gap: 20px; overflow-y: auto; }
+
+    .sidebar-section-title { font-size: 9px; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+
+    .upload-zone { border: 1.5px dashed var(--border); border-radius: 12px; padding: 24px 16px; text-align: center; cursor: pointer; transition: all 0.2s; position: relative; }
+    .upload-zone:hover, .upload-zone.drag-over { border-color: var(--accent); background: rgba(124,106,255,0.05); }
+    .upload-zone input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+    .upload-icon { font-size: 28px; margin-bottom: 8px; display: block; }
+    .upload-zone p { font-size: 11px; color: var(--muted); line-height: 1.6; }
+    .upload-zone strong { color: var(--accent); font-weight: 500; }
+
+    .file-list { display: flex; flex-direction: column; gap: 6px; }
+    .file-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; background: var(--surface2); font-size: 11px; color: var(--text); animation: slideIn 0.3s ease; }
+    @keyframes slideIn { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: translateX(0); } }
+    .file-icon { font-size: 14px; }
+    .file-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .file-chunks { font-size: 9px; color: var(--success); background: rgba(79,255,176,0.1); padding: 2px 6px; border-radius: 4px; white-space: nowrap; }
+
+    .status-bar { padding: 10px 12px; border-radius: 8px; font-size: 10px; letter-spacing: 0.5px; display: flex; align-items: center; gap: 8px; }
+    .status-bar.ready { background: rgba(79,255,176,0.08); border: 1px solid rgba(79,255,176,0.2); color: var(--success); }
+    .status-bar.idle { background: rgba(107,107,128,0.08); border: 1px solid var(--border); color: var(--muted); }
+    .status-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+    .status-bar.ready .status-dot { animation: pulse 1.5s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+    .btn-reset { background: transparent; border: 1px solid var(--border); color: var(--muted); padding: 8px 12px; border-radius: 8px; font-family: var(--font-mono); font-size: 10px; cursor: pointer; letter-spacing: 1px; transition: all 0.2s; text-transform: uppercase; }
+    .btn-reset:hover { border-color: var(--accent2); color: var(--accent2); }
+
+    /* Gemini badge */
+    .gemini-badge { margin-top: auto; padding: 10px 12px; border-radius: 8px; background: rgba(124,106,255,0.06); border: 1px solid rgba(124,106,255,0.2); font-size: 10px; color: var(--accent); line-height: 1.6; display: flex; align-items: center; gap: 8px; }
+
+    .chat-area { display: flex; flex-direction: column; overflow: hidden; }
+
+    .messages { flex: 1; overflow-y: auto; padding: 24px; display: flex; flex-direction: column; gap: 20px; scroll-behavior: smooth; }
+    .messages::-webkit-scrollbar { width: 4px; }
+    .messages::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+    .empty-state { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--muted); text-align: center; }
+    .empty-icon { font-size: 48px; }
+    .empty-state h2 { font-family: var(--font-head); font-size: 22px; font-weight: 700; color: var(--text); }
+    .empty-state p { font-size: 12px; line-height: 1.8; max-width: 320px; }
+
+    .suggestions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 8px; }
+    .suggestion-chip { padding: 6px 14px; border-radius: 20px; border: 1px solid var(--border); font-size: 11px; color: var(--muted); cursor: pointer; transition: all 0.2s; background: var(--surface); }
+    .suggestion-chip:hover { border-color: var(--accent); color: var(--accent); background: rgba(124,106,255,0.05); }
+
+    .message { display: flex; gap: 12px; max-width: 820px; animation: fadeUp 0.3s ease; }
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    .message.user { flex-direction: row-reverse; align-self: flex-end; }
+
+    .avatar { width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0; }
+    .message.user .avatar { background: linear-gradient(135deg, var(--accent), var(--accent2)); }
+    .message.ai .avatar { background: var(--surface2); border: 1px solid var(--border); }
+
+    .bubble { padding: 12px 16px; border-radius: 12px; font-size: 13px; line-height: 1.7; max-width: 600px; }
+    .message.user .bubble { background: linear-gradient(135deg, rgba(124,106,255,0.2), rgba(255,106,158,0.15)); border: 1px solid rgba(124,106,255,0.3); border-bottom-right-radius: 3px; }
+    .message.ai .bubble { background: var(--surface2); border: 1px solid var(--border); border-bottom-left-radius: 3px; }
+
+    .sources { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 4px; }
+    .source-tag { font-size: 9px; padding: 2px 8px; border-radius: 4px; background: rgba(124,106,255,0.1); border: 1px solid rgba(124,106,255,0.25); color: var(--accent); letter-spacing: 0.5px; }
+
+    .typing { display: flex; gap: 4px; align-items: center; padding: 14px 16px; }
+    .typing span { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); animation: bounce 1.2s infinite; }
+    .typing span:nth-child(2) { animation-delay: 0.2s; }
+    .typing span:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes bounce { 0%, 60%, 100% { transform: translateY(0); opacity: 0.5; } 30% { transform: translateY(-6px); opacity: 1; } }
+
+    .input-area { padding: 16px 24px 20px; border-top: 1px solid var(--border); background: rgba(10,10,15,0.6); backdrop-filter: blur(8px); }
+    .input-row { display: flex; gap: 10px; align-items: flex-end; background: var(--surface2); border: 1px solid var(--border); border-radius: 14px; padding: 10px 10px 10px 16px; transition: border-color 0.2s; }
+    .input-row:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(124,106,255,0.1); }
+
+    textarea { flex: 1; background: transparent; border: none; outline: none; color: var(--text); font-family: var(--font-mono); font-size: 13px; resize: none; max-height: 120px; line-height: 1.6; }
+    textarea::placeholder { color: var(--muted); }
+
+    .btn-send { width: 36px; height: 36px; border-radius: 9px; background: linear-gradient(135deg, var(--accent), var(--accent2)); border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: opacity 0.2s, transform 0.1s; font-size: 16px; }
+    .btn-send:hover { opacity: 0.85; }
+    .btn-send:active { transform: scale(0.93); }
+    .btn-send:disabled { opacity: 0.3; cursor: not-allowed; }
+
+    .upload-progress { font-size: 10px; color: var(--accent); display: flex; align-items: center; gap: 6px; padding: 6px 0; }
+    .spinner { width: 10px; height: 10px; border: 1.5px solid rgba(124,106,255,0.3); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.7s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+<div class="app">
+
+  <header>
+    <div class="logo">Doc<span class="logo-dot">Mind</span></div>
+    <span style="color:var(--muted);font-size:11px;">/ powered by Gemini</span>
+    <div class="header-badge">✦ Free Tier</div>
+  </header>
+
+  <aside class="sidebar">
+    <div>
+      <p class="sidebar-section-title">Upload Documents</p>
+      <div class="upload-zone" id="uploadZone">
+        <input type="file" id="fileInput" accept=".pdf,.txt" multiple/>
+        <span class="upload-icon">📄</span>
+        <p><strong>Drop files here</strong><br/>PDF or TXT · Multiple OK</p>
+      </div>
+      <div id="uploadProgress"></div>
+    </div>
+
+    <div>
+      <p class="sidebar-section-title">Indexed Files</p>
+      <div class="file-list" id="fileList">
+        <p style="font-size:11px;color:var(--muted);">No files uploaded yet.</p>
+      </div>
+    </div>
+
+    <div id="statusBar" class="status-bar idle">
+      <div class="status-dot"></div>
+      <span>Waiting for documents...</span>
+    </div>
+
+    <button class="btn-reset" onclick="resetAll()">⟳ Reset Everything</button>
+
+    <div class="gemini-badge">
+      ✦ &nbsp;Running on <strong>Gemini 1.5 Flash</strong> — free tier
+    </div>
+  </aside>
+
+  <div class="chat-area">
+    <div class="messages" id="messages">
+      <div class="empty-state" id="emptyState">
+        <div class="empty-icon">🧠</div>
+        <h2>Ask your documents anything</h2>
+        <p>Upload a PDF or text file on the left, then start asking questions. DocMind will find answers inside your documents using Gemini AI — completely free.</p>
+        <div class="suggestions">
+          <div class="suggestion-chip" onclick="useSuggestion(this)">What is this document about?</div>
+          <div class="suggestion-chip" onclick="useSuggestion(this)">Summarize the key points</div>
+          <div class="suggestion-chip" onclick="useSuggestion(this)">What are the main conclusions?</div>
+          <div class="suggestion-chip" onclick="useSuggestion(this)">List all important dates</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="input-area">
+      <div class="input-row">
+        <textarea
+          id="questionInput"
+          placeholder="Ask a question about your documents..."
+          rows="1"
+          onkeydown="handleKey(event)"
+          oninput="autoResize(this)"
+        ></textarea>
+        <button class="btn-send" id="sendBtn" onclick="sendQuestion()" disabled>➤</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  const API = "http://localhost:8000";
+  let filesUploaded = 0;
+  let chatHistory = [];
+
+  const fileInput = document.getElementById("fileInput");
+  const uploadZone = document.getElementById("uploadZone");
+
+  uploadZone.addEventListener("dragover", e => { e.preventDefault(); uploadZone.classList.add("drag-over"); });
+  uploadZone.addEventListener("dragleave", () => uploadZone.classList.remove("drag-over"));
+  uploadZone.addEventListener("drop", e => { e.preventDefault(); uploadZone.classList.remove("drag-over"); handleFiles(e.dataTransfer.files); });
+  fileInput.addEventListener("change", () => handleFiles(fileInput.files));
+
+  async function handleFiles(files) {
+    for (const file of files) await uploadFile(file);
+  }
+
+  async function uploadFile(file) {
+    const progress = document.getElementById("uploadProgress");
+    progress.innerHTML = `<div class="upload-progress"><div class="spinner"></div> Uploading ${file.name}...</div>`;
+
+    const formData = new FormData();
+    formData.append("file", file);
+
+    try {
+      const res = await fetch(`${API}/upload`, { method: "POST", body: formData });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Upload failed");
+
+      filesUploaded++;
+      addFileToList(file.name, data.chunks_created);
+      setStatus("ready", `${filesUploaded} file(s) ready — ask anything`);
+      document.getElementById("sendBtn").disabled = false;
+      progress.innerHTML = '';
+    } catch (err) {
+      progress.innerHTML = `<div class="upload-progress" style="color:var(--accent2);">✗ ${err.message}</div>`;
+      setTimeout(() => progress.innerHTML = '', 3000);
+    }
+  }
+
+  function addFileToList(name, chunks) {
+    const list = document.getElementById("fileList");
+    if (list.querySelector("p")) list.innerHTML = '';
+    const item = document.createElement("div");
+    item.className = "file-item";
+    item.innerHTML = `
+      <span class="file-icon">${name.endsWith('.pdf') ? '📕' : '📝'}</span>
+      <span class="file-name" title="${name}">${name}</span>
+      <span class="file-chunks">${chunks} chunks</span>`;
+    list.appendChild(item);
+  }
+
+  async function sendQuestion() {
+    const input = document.getElementById("questionInput");
+    const question = input.value.trim();
+    if (!question) return;
+
+    input.value = '';
+    autoResize(input);
+    hideEmptyState();
+    appendMessage("user", question);
+    const typingId = appendTyping();
+    document.getElementById("sendBtn").disabled = true;
+
+    try {
+      const res = await fetch(`${API}/ask`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question, chat_history: chatHistory })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Error");
+
+      removeTyping(typingId);
+      appendMessage("ai", data.answer, data.sources);
+      chatHistory.push({ role: "user", content: question });
+      chatHistory.push({ role: "assistant", content: data.answer });
+    } catch (err) {
+      removeTyping(typingId);
+      appendMessage("ai", `⚠ Error: ${err.message}`);
+    }
+
+    document.getElementById("sendBtn").disabled = (filesUploaded === 0);
+  }
+
+  function appendMessage(role, text, sources = []) {
+    const messages = document.getElementById("messages");
+    const msg = document.createElement("div");
+    msg.className = `message ${role}`;
+    const sourcesHtml = sources.length
+      ? `<div class="sources">${sources.map(s => `<span class="source-tag">📎 ${s}</span>`).join('')}</div>`
+      : '';
+    msg.innerHTML = `
+      <div class="avatar">${role === 'user' ? '👤' : '✦'}</div>
+      <div class="bubble">${text}${sourcesHtml}</div>`;
+    messages.appendChild(msg);
+    messages.scrollTop = messages.scrollHeight;
+  }
+
+  function appendTyping() {
+    const messages = document.getElementById("messages");
+    const id = "typing-" + Date.now();
+    const msg = document.createElement("div");
+    msg.className = "message ai";
+    msg.id = id;
+    msg.innerHTML = `<div class="avatar">✦</div><div class="bubble"><div class="typing"><span></span><span></span><span></span></div></div>`;
+    messages.appendChild(msg);
+    messages.scrollTop = messages.scrollHeight;
+    return id;
+  }
+
+  function removeTyping(id) { const el = document.getElementById(id); if (el) el.remove(); }
+  function hideEmptyState() { const es = document.getElementById("emptyState"); if (es) es.remove(); }
+  function useSuggestion(el) { document.getElementById("questionInput").value = el.textContent; if (filesUploaded > 0) sendQuestion(); }
+  function handleKey(e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (filesUploaded > 0) sendQuestion(); } }
+  function autoResize(el) { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 120) + 'px'; }
+  function setStatus(type, msg) { const bar = document.getElementById("statusBar"); bar.className = `status-bar ${type}`; bar.innerHTML = `<div class="status-dot"></div><span>${msg}</span>`; }
+
+  async function resetAll() {
+    if (!confirm("Reset everything?")) return;
+    await fetch(`${API}/reset`, { method: "DELETE" });
+    filesUploaded = 0; chatHistory = [];
+    document.getElementById("fileList").innerHTML = '<p style="font-size:11px;color:var(--muted);">No files uploaded yet.</p>';
+    document.getElementById("messages").innerHTML = `<div class="empty-state" id="emptyState"><div class="empty-icon">🧠</div><h2>Ask your documents anything</h2><p>Upload a PDF or text file on the left, then start asking questions.</p></div>`;
+    setStatus("idle", "Waiting for documents...");
+    document.getElementById("sendBtn").disabled = true;
+  }
+</script>
+</body>
+</html>
